@@ -1,0 +1,271 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <title>Group Details</title>
+  <link rel="stylesheet" href="style.css" />
+</head>
+<body>
+
+  <nav>
+    <h2>Hostel Fund Manager</h2>
+    <button onclick="logout()">Logout</button>
+  </nav>
+
+  <div class="wide-container">
+    <a href="dashboard.html">&larr; Back to my groups</a>
+    <h1 id="groupNameHeading">Loading...</h1>
+
+    <div class="balance-box">
+      <p>Current Pool Balance</p>
+      <h1 id="poolBalance">₹0</h1>
+    </div>
+
+    <!-- ADD MEMBER -->
+    <h3 class="section-title">Add a Member</h3>
+    <div class="inline-form">
+      <input type="email" id="memberEmail" placeholder="Roommate's email (they must have signed up already)" />
+      <button onclick="addMember()">Add</button>
+    </div>
+    <p id="addMemberMsg"></p>
+
+    <!-- CONTRIBUTE -->
+    <h3 class="section-title">Add Money to Pool</h3>
+    <div class="inline-form">
+      <input type="number" id="contributeAmount" placeholder="Amount" />
+      <input type="text" id="contributeNote" placeholder="Note (optional)" />
+      <button onclick="contribute()">Add</button>
+    </div>
+    <p id="contributeMsg"></p>
+
+    <!-- SPEND REQUESTS -->
+    <h3 class="section-title">Spend Requests</h3>
+    <div class="inline-form">
+      <input type="number" id="spendAmount" placeholder="Amount" />
+      <input type="text" id="spendDesc" placeholder="What is this for?" />
+      <button onclick="createSpendRequest()">Request</button>
+    </div>
+    <p id="spendMsg"></p>
+    <div id="spendRequestsList">Loading...</div>
+
+    <!-- CHORES -->
+    <h3 class="section-title">Chores</h3>
+    <div class="inline-form">
+      <input type="text" id="choreTask" placeholder="Task e.g. Cleaned kitchen" />
+      <input type="number" id="chorePoints" placeholder="Points (default 5)" />
+      <button onclick="addChore()">Log Chore</button>
+    </div>
+    <p id="choreMsg"></p>
+    <div id="choresList">Loading...</div>
+
+    <!-- MEMBERS + SUGGESTED CONTRIBUTION -->
+    <h3 class="section-title">Members & Suggested Next Contribution</h3>
+    <div class="inline-form">
+      <input type="number" id="targetAmount" placeholder="Target amount to collect e.g. 1000" />
+      <button onclick="calculateSuggestion()">Calculate Split</button>
+    </div>
+    <div id="membersList">Loading...</div>
+  </div>
+
+  <script src="api.js"></script>
+  <script>
+    requireLogin();
+
+    // get group id from the URL, e.g. group.html?id=abc123
+    const urlParams = new URLSearchParams(window.location.search);
+    const groupId = urlParams.get("id");
+
+    if (!groupId) {
+      window.location.href = "dashboard.html";
+    }
+
+    async function loadDashboard() {
+      try {
+        const data = await callApi(`/dashboard/${groupId}`);
+        document.getElementById("groupNameHeading").innerText = data.groupName;
+        document.getElementById("poolBalance").innerText = "₹" + data.poolBalance;
+
+        let membersHtml = "";
+        data.members.forEach((m) => {
+          membersHtml += `
+            <div class="card">
+              <strong>${m.user.name}</strong> (${m.user.email})<br/>
+              <small>Contributed: ₹${m.totalContributed} | Chore Score: ${m.choreScore}</small>
+            </div>
+          `;
+        });
+        document.getElementById("membersList").innerHTML = membersHtml;
+      } catch (err) {
+        document.getElementById("groupNameHeading").innerText = "Error loading group";
+      }
+    }
+
+    async function addMember() {
+      const email = document.getElementById("memberEmail").value;
+      const msgEl = document.getElementById("addMemberMsg");
+      msgEl.innerHTML = "";
+
+      if (!email) {
+        msgEl.innerHTML = '<span class="error">Enter an email</span>';
+        return;
+      }
+
+      try {
+        const data = await callApi(`/groups/${groupId}/add-member`, "POST", { email });
+        msgEl.innerHTML = `<span class="success">${data.message}</span>`;
+        document.getElementById("memberEmail").value = "";
+        loadDashboard(); // refresh members list
+      } catch (err) {
+        msgEl.innerHTML = `<span class="error">${err.message}</span>`;
+      }
+    }
+
+    async function contribute() {
+      const amount = Number(document.getElementById("contributeAmount").value);
+      const note = document.getElementById("contributeNote").value;
+      const msgEl = document.getElementById("contributeMsg");
+
+      try {
+        await callApi(`/groups/${groupId}/contribute`, "POST", { amount, note });
+        msgEl.innerHTML = '<span class="success">Contribution added!</span>';
+        document.getElementById("contributeAmount").value = "";
+        document.getElementById("contributeNote").value = "";
+        loadDashboard();
+      } catch (err) {
+        msgEl.innerHTML = `<span class="error">${err.message}</span>`;
+      }
+    }
+
+    async function loadSpendRequests() {
+      const listDiv = document.getElementById("spendRequestsList");
+      try {
+        const data = await callApi(`/spend/${groupId}/requests`);
+
+        if (data.requests.length === 0) {
+          listDiv.innerHTML = "<p>No spend requests yet.</p>";
+          return;
+        }
+
+        let html = "";
+        data.requests.forEach((r) => {
+          html += `
+            <div class="card">
+              <strong>₹${r.amount}</strong> - ${r.description}<br/>
+              <small>Requested by ${r.requestedBy.name} | Status:
+                <span class="status-${r.status}">${r.status}</span>
+              </small><br/>
+              ${
+                r.status === "pending"
+                  ? `<button onclick="decideRequest('${r._id}', 'approved')">Approve</button>
+                     <button onclick="decideRequest('${r._id}', 'rejected')">Reject</button>`
+                  : ""
+              }
+            </div>
+          `;
+        });
+        listDiv.innerHTML = html;
+      } catch (err) {
+        listDiv.innerHTML = `<p class="error">${err.message}</p>`;
+      }
+    }
+
+    async function createSpendRequest() {
+      const amount = Number(document.getElementById("spendAmount").value);
+      const description = document.getElementById("spendDesc").value;
+      const msgEl = document.getElementById("spendMsg");
+
+      try {
+        await callApi(`/spend/${groupId}/request`, "POST", { amount, description });
+        msgEl.innerHTML = '<span class="success">Request created, waiting for approval.</span>';
+        document.getElementById("spendAmount").value = "";
+        document.getElementById("spendDesc").value = "";
+        loadSpendRequests();
+      } catch (err) {
+        msgEl.innerHTML = `<span class="error">${err.message}</span>`;
+      }
+    }
+
+    async function decideRequest(requestId, decision) {
+      try {
+        await callApi(`/spend/decide/${requestId}`, "PUT", { decision });
+        loadSpendRequests();
+        loadDashboard(); // pool balance might have changed
+      } catch (err) {
+        alert(err.message);
+      }
+    }
+
+    async function loadChores() {
+      const listDiv = document.getElementById("choresList");
+      try {
+        const data = await callApi(`/chores/${groupId}`);
+
+        if (data.chores.length === 0) {
+          listDiv.innerHTML = "<p>No chores logged yet.</p>";
+          return;
+        }
+
+        let html = "";
+        data.chores.forEach((c) => {
+          html += `
+            <div class="card">
+              <strong>${c.task}</strong> (+${c.points} points)<br/>
+              <small>By ${c.doneBy.name}</small>
+            </div>
+          `;
+        });
+        listDiv.innerHTML = html;
+      } catch (err) {
+        listDiv.innerHTML = `<p class="error">${err.message}</p>`;
+      }
+    }
+
+    async function addChore() {
+      const task = document.getElementById("choreTask").value;
+      const pointsInput = document.getElementById("chorePoints").value;
+      const points = pointsInput ? Number(pointsInput) : undefined;
+      const msgEl = document.getElementById("choreMsg");
+
+      try {
+        await callApi(`/chores/${groupId}/add`, "POST", { task, points });
+        msgEl.innerHTML = '<span class="success">Chore logged!</span>';
+        document.getElementById("choreTask").value = "";
+        document.getElementById("chorePoints").value = "";
+        loadChores();
+        loadDashboard(); // chore score changed
+      } catch (err) {
+        msgEl.innerHTML = `<span class="error">${err.message}</span>`;
+      }
+    }
+
+    async function calculateSuggestion() {
+      const targetAmount = document.getElementById("targetAmount").value;
+      if (!targetAmount) return;
+
+      try {
+        const data = await callApi(
+          `/dashboard/${groupId}/suggested-contribution?targetAmount=${targetAmount}`
+        );
+
+        let html = `<h4>To collect ₹${data.targetAmount}, suggested split:</h4>`;
+        data.breakdown.forEach((b) => {
+          html += `
+            <div class="card">
+              <strong>${b.name}</strong> - should pay <strong>₹${b.suggestedAmount}</strong>
+              <br/><small>Chore score: ${b.choreScore}</small>
+            </div>
+          `;
+        });
+        document.getElementById("membersList").innerHTML = html;
+      } catch (err) {
+        alert(err.message);
+      }
+    }
+
+    loadDashboard();
+    loadSpendRequests();
+    loadChores();
+  </script>
+
+</body>
+</html>

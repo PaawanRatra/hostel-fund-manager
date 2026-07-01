@@ -1,0 +1,88 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <title>Hostel Fund Manager - Login</title>
+  <link rel="stylesheet" href="style.css" />
+</head>
+<body>
+
+  <div class="container">
+    <h1 id="formTitle">Login</h1>
+    <p id="errorMsg" class="error"></p>
+
+    <!-- name field only shows up when in signup mode -->
+    <div id="nameField" style="display:none">
+      <label>Name</label>
+      <input type="text" id="name" placeholder="Your name" />
+    </div>
+
+    <label>Email</label>
+    <input type="email" id="email" placeholder="you@example.com" />
+
+    <label>Password</label>
+    <input type="password" id="password" placeholder="Password" />
+
+    <button id="submitBtn" onclick="handleSubmit()">Login</button>
+
+    <p class="link">
+      <span id="toggleText">Don't have an account?</span>
+      <a href="#" onclick="toggleMode()" id="toggleLink">Sign up</a>
+    </p>
+  </div>
+
+  <script src="api.js"></script>
+  <script>
+    // simple flag to know if we are in login mode or signup mode
+    let isLoginMode = true;
+
+    function toggleMode() {
+      isLoginMode = !isLoginMode;
+
+      if (isLoginMode) {
+        document.getElementById("formTitle").innerText = "Login";
+        document.getElementById("submitBtn").innerText = "Login";
+        document.getElementById("nameField").style.display = "none";
+        document.getElementById("toggleText").innerText = "Don't have an account?";
+        document.getElementById("toggleLink").innerText = "Sign up";
+      } else {
+        document.getElementById("formTitle").innerText = "Sign Up";
+        document.getElementById("submitBtn").innerText = "Sign Up";
+        document.getElementById("nameField").style.display = "block";
+        document.getElementById("toggleText").innerText = "Already have an account?";
+        document.getElementById("toggleLink").innerText = "Login";
+      }
+
+      document.getElementById("errorMsg").innerText = "";
+    }
+
+    async function handleSubmit() {
+      const email = document.getElementById("email").value;
+      const password = document.getElementById("password").value;
+      const errorMsg = document.getElementById("errorMsg");
+      errorMsg.innerText = "";
+
+      try {
+        let data;
+
+        if (isLoginMode) {
+          data = await callApi("/auth/login", "POST", { email, password });
+        } else {
+          const name = document.getElementById("name").value;
+          data = await callApi("/auth/signup", "POST", { name, email, password });
+        }
+
+        // save token and user info so other pages can use it
+        localStorage.setItem("token", data.token);
+        localStorage.setItem("userId", data.user.id);
+        localStorage.setItem("userName", data.user.name);
+
+        window.location.href = "dashboard.html";
+      } catch (err) {
+        errorMsg.innerText = err.message;
+      }
+    }
+  </script>
+
+</body>
+</html>

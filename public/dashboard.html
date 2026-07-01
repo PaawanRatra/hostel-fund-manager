@@ -1,0 +1,83 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <title>My Groups</title>
+  <link rel="stylesheet" href="style.css" />
+</head>
+<body>
+
+  <nav>
+    <h2>Hostel Fund Manager</h2>
+    <button onclick="logout()">Logout</button>
+  </nav>
+
+  <div class="wide-container">
+    <h1>Welcome, <span id="userNameSpan"></span></h1>
+
+    <h3 class="section-title">Create a new group</h3>
+    <div class="inline-form">
+      <input type="text" id="groupName" placeholder="Group name e.g. Room 204" />
+      <button onclick="createGroup()">Create</button>
+    </div>
+    <p id="createError" class="error"></p>
+
+    <h3 class="section-title">My Groups</h3>
+    <div id="groupsList">Loading...</div>
+  </div>
+
+  <script src="api.js"></script>
+  <script>
+    requireLogin();
+    document.getElementById("userNameSpan").innerText = localStorage.getItem("userName") || "";
+
+    async function loadGroups() {
+      const listDiv = document.getElementById("groupsList");
+      try {
+        const data = await callApi("/groups/my-groups");
+
+        if (data.groups.length === 0) {
+          listDiv.innerHTML = "<p>You are not part of any group yet. Create one above.</p>";
+          return;
+        }
+
+        let html = "";
+        data.groups.forEach((group) => {
+          html += `
+            <div class="card">
+              <h3>${group.name}</h3>
+              <p>Pool Balance: ₹${group.poolBalance} &nbsp; | &nbsp; Members: ${group.members.length}</p>
+              <button onclick="window.location.href='group.html?id=${group._id}'">Open Group</button>
+            </div>
+          `;
+        });
+        listDiv.innerHTML = html;
+      } catch (err) {
+        listDiv.innerHTML = `<p class="error">${err.message}</p>`;
+      }
+    }
+
+    async function createGroup() {
+      const name = document.getElementById("groupName").value;
+      const errorEl = document.getElementById("createError");
+      errorEl.innerText = "";
+
+      if (!name) {
+        errorEl.innerText = "Please enter a group name";
+        return;
+      }
+
+      try {
+        await callApi("/groups", "POST", { name });
+        document.getElementById("groupName").value = "";
+        loadGroups(); // refresh the list
+      } catch (err) {
+        errorEl.innerText = err.message;
+      }
+    }
+
+    loadGroups();
+  </script>
+
+</body>
+</html>
